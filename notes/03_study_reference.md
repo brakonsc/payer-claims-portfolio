@@ -117,6 +117,44 @@ code system depending on claim type.
 
 ---
 
+## Git / GitHub Workflow
+
+### Commands used to get this repo live
+
+| Command | What it does |
+|---|---|
+| `git init` | Turns the current folder into a git repo |
+| `git add .` | Stages all changed/new files for the next commit |
+| `git status` | Shows what's staged vs. unstaged vs. ignored — **always check this before committing** |
+| `git rm --cached <file>` | Un-stages a file without deleting it from disk (used to remove `column_check.txt` after it was accidentally staged) |
+| `git commit -m "message"` | Creates a commit from everything staged |
+| `git remote add origin <url>` | Links your local repo to a GitHub repo |
+| `git pull origin main --allow-unrelated-histories` | Pulls down commits GitHub made (e.g. the LICENSE file added via the web UI) that your local repo doesn't share history with |
+| `git push origin main` | Uploads your local commits to GitHub |
+
+### Ongoing workflow (every session from now on)
+
+```bash
+git add .
+git commit -m "short description of what changed"
+git push
+```
+
+No remote setup or merge steps needed again — that was one-time.
+
+### Gotchas hit
+
+- **Always run `git status` before committing, not just `git add .`** — that's how we caught `column_check.txt` (a throwaway debug file) before it got permanently baked into history.
+- **Double-check `.env` never appears in `git status`'s staged list.** `.gitignore` handled this correctly for us, but this is worth manually confirming every time, not just trusting blindly — a leaked DB password is a real (if low-stakes, locally-scoped) mistake to avoid building a habit of skipping.
+- **"unrelated histories" error** — happens when your local repo and a GitHub repo each have their own independent first commit (e.g., you initialized locally AND added a LICENSE through GitHub's web UI). Fix: `git pull ... --allow-unrelated-histories` once, to merge the two starting points.
+- **Vim opens for merge commit messages** — if you see `-- INSERT --` or a comment-only screen with `~` lines down the side, that's vim. To save and exit: press `Esc`, type `:wq`, press `Enter`. (This trips up almost everyone the first time.)
+- **License choice**: MIT License — standard for portfolio work, permissive, GitHub can auto-generate it at repo creation. Note this only covers *your code*; the CMS SynPUF data itself has separate terms (public domain, no DUA), already documented in `data/raw/README.md`.
+
+### Repo
+https://github.com/brakonsc/payer-claims-portfolio
+
+---
+
 ## Next up
 - Carrier Claims file (physician/professional claims) — expect a similarly
   wide file; check for its own quirks rather than assuming it'll match
