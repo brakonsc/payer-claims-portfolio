@@ -100,6 +100,7 @@ code system depending on claim type.
 | `DE1_0_2008_Beneficiary_Summary_File_Sample_1.csv` | `beneficiary_summary` |
 | `DE1_0_2008_to_2010_Inpatient_Claims_Sample_1.csv` | `inpatient_claims`, `claim_diagnosis`, `claim_procedure`, `claim_hcpcs` |
 | `DE1_0_2008_to_2010_Outpatient_Claims_Sample_1.csv` | `outpatient_claims`, `outpatient_diagnosis`, `outpatient_procedure`, `outpatient_hcpcs` |
+| `DE1_0_2008_to_2010_Carrier_Claims_Sample_1A.csv` + `_1B.csv` | `carrier_claims`, `carrier_claim_diagnosis`, `carrier_claim_line` |
 
 ## Row counts (sanity-check reference)
 
@@ -114,8 +115,34 @@ code system depending on claim type.
 | `outpatient_diagnosis` | 2,021,345 |
 | `outpatient_procedure` | 293 (expected — see coding pattern note above) |
 | `outpatient_hcpcs` | 3,318,394 |
+| `carrier_claims` | not yet loaded — schema built, load script next |
+| `carrier_claim_diagnosis` | not yet loaded |
+| `carrier_claim_line` | not yet loaded |
 
----
+### CMS occasionally serves files over plain HTTP from an HTTPS page
+The Carrier Claims download links on the CMS Sample page point to
+`http://downloads.cms.gov/...` instead of `https://`, even though the page
+itself is secure. Modern browsers (Chrome, Edge) block this as "can't
+download securely" — a mixed-content protection, not a sign anything is
+actually wrong with the file. Fix: manually change `http://` to `https://`
+in the URL and try again; `downloads.cms.gov` supports HTTPS even though
+CMS's own link doesn't use it.
+
+### Claim header + line items — a genuinely different (and more realistic) shape
+Carrier Claims (physician/professional claims) aren't one-row-per-claim like
+Inpatient/Outpatient. They're a **header** (`carrier_claims`: just an ID,
+member, and date range) plus up to **13 service lines** per claim
+(`carrier_claim_line`), each with its own physician, HCPCS code, and
+payment amounts. This is the standard shape of a real professional (837P)
+claim — one visit can bill several distinct, separately-priced services.
+
+**`LINE_ICD9_DGNS_CD` is worth understanding specifically:** each service
+line points back to *which* claim-level diagnosis it was billed against.
+That's the actual mechanism of "medical necessity" linkage in claims data —
+a service isn't just associated with a claim, it's justified by a specific
+diagnosis on that claim.
+
+
 
 ## Git / GitHub Workflow
 
@@ -156,8 +183,9 @@ https://github.com/brakonsc/payer-claims-portfolio
 ---
 
 ## Next up
-- Carrier Claims file (physician/professional claims) — expect a similarly
-  wide file; check for its own quirks rather than assuming it'll match
-  inpatient/outpatient patterns exactly
+- Load script for Carrier Claims — reads BOTH 1A and 1B files, builds
+  header + diagnosis (melt) + line-item tables (melt across several related
+  column groups at once, not just one, since each line has its own
+  physician/HCPCS/payment columns)
 - Then: Prescription Drug Events (much simpler/flatter file)
 - Then: start HEDIS measure construction now that claim types are loaded
