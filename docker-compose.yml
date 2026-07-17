@@ -1,0 +1,27 @@
+# Local PostgreSQL instance for this project.
+#
+# Why Docker instead of a native Postgres install: it's disposable and
+# reproducible — `docker compose down -v` gives you a clean database if
+# you botch a schema migration, and anyone reviewing your portfolio repo
+# (a hiring manager, a future you) can stand up the exact same environment
+# with one command instead of following an install guide for their OS.
+# The tradeoff is you need Docker Desktop (or Docker Engine) installed —
+# if you'd rather run Postgres natively (e.g. Postgres.app on Mac), that
+# works too, just update .env to point at it instead and skip this file.
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: synpuf_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-synpuf_claims}
+      POSTGRES_USER: ${POSTGRES_USER:-synpuf_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - synpuf_pg_data:/var/lib/postgresql/data
+
+volumes:
+  synpuf_pg_data:

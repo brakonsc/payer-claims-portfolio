@@ -1,0 +1,125 @@
+# Study Reference — Quick Lookups & Concepts
+
+Living document. Append to this every session — don't rewrite history, just
+add new sections at the bottom under the date/step you learned them.
+
+---
+
+## Terminal Commands (Git Bash / Docker / Postgres)
+
+| Command | What it does |
+|---|---|
+| `docker --version` | Confirms Docker CLI is installed |
+| `docker run hello-world` | Confirms Docker can actually run containers, not just installed |
+| `docker compose up -d` | Starts services defined in `docker-compose.yml`, detached (background) |
+| `docker compose down -v` | Stops containers AND deletes their data volume — use when you need a clean-slate database |
+| `docker ps` | Lists currently *running* containers |
+| `docker ps -a` | Lists *all* containers, running or stopped |
+| `docker exec -i synpuf_postgres psql -U synpuf_user -d synpuf_claims < file.sql` | Pipes a `.sql` file into Postgres running inside the container — how we run DDL |
+| `docker exec -it synpuf_postgres psql -U synpuf_user -d synpuf_claims -c "..."` | Runs a single SQL command interactively against the container's Postgres |
+| `\d table_name` (inside psql) | Shows a table's columns/types/constraints |
+| `python -m venv venv` | Creates a Python virtual environment folder named `venv` |
+| `source venv/Scripts/activate` | Activates the venv (Windows/Git Bash path — Mac/Linux uses `venv/bin/activate`) |
+| `export PAGER=cat` | Stops `psql` output from going through a scrolling pager (fixes the "stuck" garbled-arrow-key issue in Git Bash) |
+
+## Gotchas hit so far
+
+- **`ls -la` output, not `source ls -la`** — `source` is only for activating venvs, not running normal commands.
+- **Check `pwd` if a command says "not found"** — a zip can extract into a folder that already has the same name, leaving you one level too high. Always confirm you're inside the folder that actually contains `docker-compose.yml` before running compose commands.
+- **`psql`'s pager can eat your terminal** — arrow keys get echoed as garbage (`ESCOBESC...`) instead of scrolling. Press `q` to exit, or set `export PAGER=cat` to avoid it entirely.
+- **"failed to connect to the docker API"** — means Docker *Desktop the app* isn't running, separate from whether containers are configured correctly. Open the app itself first.
+- **"password authentication failed"** — happens if Postgres initialized its data volume before `.env` had its final password. Fix: `docker compose down -v` (safe if you have no data loaded yet) then `docker compose up -d` again.
+
+---
+
+## CMS SynPUF Data Concepts
+
+### The 1=yes / 2=no gotcha
+CMS's chronic condition flags (`SP_DIABETES`, `SP_CHF`, etc.) use **1 = yes,
+2 = no** — not the `1`/`0` you'd probably assume. Always check a source
+system's actual codebook rather than assuming a convention. We converted
+these to real Postgres `BOOLEAN` on load specifically so no future query
+has to remember this.
+
+### Wide vs. long (normalization) decision
+Source CMS files store repeated things (diagnosis codes, procedure codes,
+HCPCS codes) as **numbered columns** (`ICD9_DGNS_CD_1` ... `_10`). We
+normalize these into **separate tables** with one row per (claim, code)
+instead of one row per claim with 10 columns. Why: querying "does this
+claim include diagnosis X" becomes one join/`WHERE` instead of 10 `OR`
+conditions — and this is exactly the shape HEDIS numerator/denominator
+logic needs later.
+
+### Why `NUMERIC`, not `FLOAT`, for money
+`NUMERIC(10,2)` stores exact decimal values. `FLOAT` can introduce tiny
+rounding errors from binary floating-point representation — unacceptable
+for financial/reimbursement data where totals need to add up exactly.
+
+### Why NPIs and provider numbers are `VARCHAR`, not integer
+They're identifiers, not quantities — storing them as numbers invites
+accidental arithmetic on them and risks losing meaningful leading
+structure. General rule: if you'd never average it or add it up, it's not
+a number type, even if it looks numeric.
+
+### `COPY` vs. row-by-row `INSERT`
+We load data using Postgres's `COPY` command (via `psycopg2`'s
+`copy_expert`), not looping through rows with individual `INSERT`
+statements. `COPY` is a bulk-load path built for exactly this — orders of
+magnitude faster once you're past toy data sizes, and it's the standard
+approach for loading claims-scale data in production.
+
+### `CLM_ID` isn't always unique on its own
+Some inpatient claims get split across multiple `SEGMENT` rows sharing the
+same `CLM_ID` (CMS's benefit-period billing mechanics for long stays), with
+identical diagnosis/procedure codes repeated per segment. Lesson: don't
+assume a source file's stated "unique ID" is actually unique at the row
+level — check before using it as a primary key. Fix: dedupe on the ID,
+keeping one row per claim, before loading.
+
+### An empty result can be the correct result
+`claim_hcpcs` loaded 0 rows for Inpatient Claims — not a bug. Inpatient
+stays are billed by DRG, not HCPCS; HCPCS codes are a professional/outpatient
+billing concept. Worth confirming *why* a count is zero before assuming
+something's broken.
+
+### Coding pattern differs by claim type
+Inpatient claims: HCPCS effectively unused (0 rows), ICD-9 procedure codes
+carry the procedure detail. Outpatient claims: the reverse — ICD-9 procedure
+codes barely used (293 rows across ~780K claims), HCPCS carries almost all
+procedure/service detail (3.3M rows). This isn't a data quality issue, it's
+how each claim type is actually billed in the real Medicare system — worth
+knowing cold, since HEDIS/quality measures often need to search "the right"
+code system depending on claim type.
+
+---
+
+## File-to-Table Map (so far)
+
+| Source CSV | Postgres table(s) |
+|---|---|
+| `DE1_0_2008_Beneficiary_Summary_File_Sample_1.csv` | `beneficiary_summary` |
+| `DE1_0_2008_to_2010_Inpatient_Claims_Sample_1.csv` | `inpatient_claims`, `claim_diagnosis`, `claim_procedure`, `claim_hcpcs` |
+| `DE1_0_2008_to_2010_Outpatient_Claims_Sample_1.csv` | `outpatient_claims`, `outpatient_diagnosis`, `outpatient_procedure`, `outpatient_hcpcs` |
+
+## Row counts (sanity-check reference)
+
+| Table | Row count |
+|---|---|
+| `beneficiary_summary` | 116,352 |
+| `inpatient_claims` | 66,705 |
+| `claim_diagnosis` | 536,655 |
+| `claim_procedure` | 95,637 |
+| `claim_hcpcs` | 0 (expected) |
+| `outpatient_claims` | 779,815 |
+| `outpatient_diagnosis` | 2,021,345 |
+| `outpatient_procedure` | 293 (expected — see coding pattern note above) |
+| `outpatient_hcpcs` | 3,318,394 |
+
+---
+
+## Next up
+- Carrier Claims file (physician/professional claims) — expect a similarly
+  wide file; check for its own quirks rather than assuming it'll match
+  inpatient/outpatient patterns exactly
+- Then: Prescription Drug Events (much simpler/flatter file)
+- Then: start HEDIS measure construction now that claim types are loaded

@@ -1,0 +1,8 @@
+# ETL / DB connectivity only — analytical logic lives in sql/, not here.
+psycopg2-binary==2.9.10
+python-dotenv==1.0.1
+pandas==2.2.3
+
+# Optional, only if we end up doing any bulk-load performance work
+# or want SQLAlchemy-style connection pooling instead of raw psycopg2:
+# sqlalchemy==2.0.36

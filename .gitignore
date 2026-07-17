@@ -1,0 +1,21 @@
+# Environment / secrets
+.env
+*.env.local
+
+# Raw and processed data — never commit PHI-shaped data, even synthetic.
+# This habit matters more once you're touching real claims under a DUA.
+data/raw/*
+data/processed/*
+!data/raw/README.md
+!data/processed/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS/editor
+.DS_Store
+.vscode/settings.json
+column_check.txt
