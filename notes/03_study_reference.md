@@ -91,6 +91,18 @@ how each claim type is actually billed in the real Medicare system — worth
 knowing cold, since HEDIS/quality measures often need to search "the right"
 code system depending on claim type.
 
+### `pd.wide_to_long()` doesn't scale well to millions of rows
+It's convenient for melting several related "wide" column groups at once,
+but internally it re-sorts/re-indexes the full dataset for every group it
+processes. At ~4.7M rows × 13 line-columns, this caused severe memory
+pressure — the process appeared "frozen" (near-0% CPU) because it was
+actually swapping to disk, not stuck. **Diagnosis signal to remember:** a
+script that's genuinely hung usually still shows CPU activity; a script
+that's silently swapping shows very low CPU for a long stretch. Fix: an
+explicit loop over each line number, building one line's worth of data at
+a time and immediately dropping unused rows before moving to the next —
+much lower peak memory since nothing large is held all at once.
+
 ---
 
 ## File-to-Table Map (so far)
@@ -113,13 +125,19 @@ code system depending on claim type.
 | `claim_hcpcs` | 0 (expected) |
 | `outpatient_claims` | 779,815 |
 | `outpatient_diagnosis` | 2,021,345 |
-| `outpatient_procedure` | 293 (expected — see coding pattern note above) |
+| `outpatient_procedure` | 293 (expected) |
 | `outpatient_hcpcs` | 3,318,394 |
-| `carrier_claims` | not yet loaded — schema built, load script next |
-| `carrier_claim_diagnosis` | not yet loaded |
-| `carrier_claim_line` | not yet loaded |
+| `carrier_claims` | 4,741,335 |
+| `carrier_claim_diagnosis` | 10,122,005 |
+| `carrier_claim_line` | 8,845,926 |
 
-### CMS occasionally serves files over plain HTTP from an HTTPS page
+---
+
+## Next up
+- Prescription Drug Events (PDE) — expect a much simpler/flatter file, good
+  breather after Carrier Claims
+- Then: start HEDIS measure construction and risk stratification now that
+  all core claim types are loaded
 The Carrier Claims download links on the CMS Sample page point to
 `http://downloads.cms.gov/...` instead of `https://`, even though the page
 itself is secure. Modern browsers (Chrome, Edge) block this as "can't
@@ -179,13 +197,3 @@ No remote setup or merge steps needed again — that was one-time.
 
 ### Repo
 https://github.com/brakonsc/payer-claims-portfolio
-
----
-
-## Next up
-- Load script for Carrier Claims — reads BOTH 1A and 1B files, builds
-  header + diagnosis (melt) + line-item tables (melt across several related
-  column groups at once, not just one, since each line has its own
-  physician/HCPCS/payment columns)
-- Then: Prescription Drug Events (much simpler/flatter file)
-- Then: start HEDIS measure construction now that claim types are loaded
