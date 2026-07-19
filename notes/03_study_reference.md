@@ -137,13 +137,34 @@ much lower peak memory since nothing large is held all at once.
 
 **Total: ~36.2 million rows across 13 tables.**
 
+### `LEAD()` window function — "look at the next row" without a self-join
+`LEAD(column) OVER (PARTITION BY patient_id ORDER BY date)` returns that
+same patient's *next* value of `column`, right there on the current row —
+no self-join required. Used this to find each patient's next admission
+date for the readmission measure. (`LAG()` is the mirror opposite — looks
+at the *previous* row instead.) This class of window function is a core
+SQL skill for any sequential/time-series claims analysis: readmissions,
+gaps in coverage, medication refill timing, etc. all follow this same
+"compare this event to the next/previous event for the same entity" shape.
+
+### Right-censoring — a general problem, not just a readmissions issue
+Any measure that looks FORWARD in time from an event (readmission within
+30 days, follow-up visit within 7 days, refill within X days) can be
+biased if the event happened near the end of your data's date range —
+you can't see what happens after the data stops. The fix pattern is
+always the same: find the study's last available date, and exclude
+events too close to that edge from the denominator, since they can never
+be fairly evaluated either way. Worth checking for this on every
+time-window-based measure going forward, not just this one.
+
 ---
 
-## Next up
-- Move from ETL phase into analysis: HEDIS measure construction and risk
-  stratification, now that all core claim types are loaded
-- Start with picking 1-2 HEDIS measures to build correctly (numerator/
-  denominator logic) rather than shallow coverage of several
+## HEDIS / Measure Notes
+See `notes/04_hedis_measures.md` for individual measure definitions
+(denominator/numerator logic, exclusions, results). This file stays
+focused on general technique; that file tracks measure-specific decisions.
+
+
 The Carrier Claims download links on the CMS Sample page point to
 `http://downloads.cms.gov/...` instead of `https://`, even though the page
 itself is secure. Modern browsers (Chrome, Edge) block this as "can't
@@ -203,3 +224,11 @@ No remote setup or merge steps needed again — that was one-time.
 
 ### Repo
 https://github.com/brakonsc/payer-claims-portfolio
+
+---
+
+## Next up
+- Second HEDIS-family measure (likely a preventive screening — different
+  SQL pattern: age/gender eligibility + presence/absence of a service,
+  rather than a time-gap window function)
+- Then: risk stratification (HCC-style chronic condition scoring)
