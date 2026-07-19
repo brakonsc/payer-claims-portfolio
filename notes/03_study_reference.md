@@ -113,6 +113,9 @@ much lower peak memory since nothing large is held all at once.
 | `DE1_0_2008_to_2010_Inpatient_Claims_Sample_1.csv` | `inpatient_claims`, `claim_diagnosis`, `claim_procedure`, `claim_hcpcs` |
 | `DE1_0_2008_to_2010_Outpatient_Claims_Sample_1.csv` | `outpatient_claims`, `outpatient_diagnosis`, `outpatient_procedure`, `outpatient_hcpcs` |
 | `DE1_0_2008_to_2010_Carrier_Claims_Sample_1A.csv` + `_1B.csv` | `carrier_claims`, `carrier_claim_diagnosis`, `carrier_claim_line` |
+| `DE1_0_2008_to_2010_Prescription_Drug_Events_Sample_1.csv` | `prescription_drug_events` |
+
+**All 5 SynPUF file types now loaded — schema and ETL phase complete.**
 
 ## Row counts (sanity-check reference)
 
@@ -130,14 +133,17 @@ much lower peak memory since nothing large is held all at once.
 | `carrier_claims` | 4,741,335 |
 | `carrier_claim_diagnosis` | 10,122,005 |
 | `carrier_claim_line` | 8,845,926 |
+| `prescription_drug_events` | 5,552,421 |
+
+**Total: ~36.2 million rows across 13 tables.**
 
 ---
 
 ## Next up
-- Prescription Drug Events (PDE) — expect a much simpler/flatter file, good
-  breather after Carrier Claims
-- Then: start HEDIS measure construction and risk stratification now that
-  all core claim types are loaded
+- Move from ETL phase into analysis: HEDIS measure construction and risk
+  stratification, now that all core claim types are loaded
+- Start with picking 1-2 HEDIS measures to build correctly (numerator/
+  denominator logic) rather than shallow coverage of several
 The Carrier Claims download links on the CMS Sample page point to
 `http://downloads.cms.gov/...` instead of `https://`, even though the page
 itself is secure. Modern browsers (Chrome, Edge) block this as "can't
