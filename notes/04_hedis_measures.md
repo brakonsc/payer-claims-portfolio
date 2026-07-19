@@ -79,6 +79,33 @@ readmission in the first place. The rate moved only slightly (9.62% ->
 dataset — worth being able to explain *why* the correction was small,
 not just that a fix was applied.
 
+### Visual validation
+Built `scripts/explore_readmissions.py` to sanity-check the measure with
+4 panels: admissions/month, days-to-readmission distribution, readmission
+rate by age band, readmission rate by chronic condition count. All four
+looked clinically reasonable on inspection — no unexpected gaps, dropout,
+or flat/noisy patterns that would signal a logic bug.
+
+**Strongest validation signal: dose-response by condition count.**
+Readmission rate rose nearly monotonically with chronic condition burden:
+
+| Condition count | Readmission rate |
+|---|---|
+| 0 | 3.4% |
+| 1 | 3.1% |
+| 3 | 6.0% |
+| 5 | 9.3% |
+| 8 | 15.4% |
+| 11 | 23.4% |
+
+This is exactly the pattern real clinical/claims literature shows, and a
+near-perfect monotonic trend across the whole range is strong evidence the
+full pipeline (raw CSV -> normalization -> readmission logic) is behaving
+correctly — a flat or noisy result here would have meant going back to
+hunt for a bug instead of moving forward. This also directly previews risk
+stratification: condition count alone is already a meaningful risk signal
+before building anything more sophisticated.
+
 ---
 
 ## Next up (this phase)

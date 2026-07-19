@@ -2,6 +2,7 @@
 psycopg2-binary==2.9.10
 python-dotenv==1.0.1
 pandas==2.2.3
+matplotlib==3.9.2
 
 # Optional, only if we end up doing any bulk-load performance work
 # or want SQLAlchemy-style connection pooling instead of raw psycopg2:

@@ -157,6 +157,25 @@ events too close to that edge from the denominator, since they can never
 be fairly evaluated either way. Worth checking for this on every
 time-window-based measure going forward, not just this one.
 
+### `pandas.read_sql()` with a raw psycopg2 connection
+Works fine, but pandas will print a `UserWarning` recommending SQLAlchemy
+instead — pandas only officially "supports" SQLAlchemy engine objects or a
+DB connection string, not a raw DBAPI2 connection like the ones
+`psycopg2.connect()` returns. Harmless for our purposes; if it becomes
+annoying, the fix is swapping to a SQLAlchemy engine, not a functional
+problem to solve urgently.
+
+### Validate a new measure visually before trusting the number
+Any time you build a new metric from claims data, it's worth plotting it
+against something clinically expected before treating the number as
+final — a flat, noisy, or contradictory pattern is often the fastest way
+to catch a logic bug, faster than staring at SQL. Built
+`scripts/explore_readmissions.py` as a repeatable pattern for this:
+pull a few cuts into pandas via `read_sql`, plot with matplotlib, and
+specifically look for a known real-world relationship (here: readmission
+rate should rise with chronic condition burden) as a validation signal —
+not just "does the chart look nice."
+
 ---
 
 ## HEDIS / Measure Notes
