@@ -176,6 +176,51 @@ specifically look for a known real-world relationship (here: readmission
 rate should rise with chronic condition burden) as a validation signal —
 not just "does the chart look nice."
 
+### `EXISTS` subquery — checking presence/absence, not counting
+`EXISTS (SELECT 1 FROM other_table WHERE ...)` returns TRUE/FALSE for
+whether ANY matching row exists — used this for "did this person have a
+qualifying claim at all in the window," which is exactly what a HEDIS
+numerator usually asks. Cheaper and clearer than `COUNT(*) > 0` for this
+purpose, since the database can stop as soon as it finds one match instead
+of counting everything.
+
+### `UNION ALL` across different claim-type tables — building one combined signal
+When a service (like a mammogram) could legitimately be billed through
+more than one claim type (Outpatient OR Carrier), `UNION ALL` combines
+both sources into one list to check against, rather than writing the
+numerator logic twice or missing one source entirely. Real claims analysis
+constantly needs this — a "did they get service X" question is almost
+never answerable from a single table.
+
+### Adding a table without disturbing what already works
+When we needed year-by-year enrollment data but `beneficiary_summary` was
+already 2008-only with several tables' foreign keys pointing at it, the
+move was a NEW, separate table (`beneficiary_enrollment_yearly`) rather
+than restructuring the existing one. Lower risk, and it's honest about
+scope — the new table exists for one specific analytical question, not as
+a redesign of the core schema.
+
+### Debugging a measure the same way you'd debug code: eliminate hypotheses one at a time
+When the Breast Cancer Screening rate came back far below real-world
+benchmarks (18% vs. an expected 60-75%+), the approach was NOT to guess
+and adjust until the number "looked right." It was: form a specific,
+testable hypothesis (e.g. "maybe we're missing film-based mammography
+codes"), check it directly against the data, and only change the query
+once a hypothesis was actually confirmed. One hypothesis (HMO coverage)
+was checked and ruled out — that's a legitimate, useful outcome too, not
+a wasted step. This produced a real audit trail (see
+`notes/04_hedis_measures.md`) instead of an unexplained number.
+
+### Know when a data source's own limitations are the answer
+CMS explicitly states DE-SynPUF "has no inferential research validity" —
+after exhausting every engineerable fix (right-censoring, enrollment
+continuity, code completeness) and still seeing a gap to real-world
+benchmarks, the correct move was attributing the remainder to this stated
+limitation and stopping, not continuing to adjust the query until the
+number matched an external benchmark. Chasing a number past what the data
+can honestly support is itself a mistake worth avoiding — and recognizing
+that boundary is as much a skill as finding a bug.
+
 ---
 
 ## HEDIS / Measure Notes
