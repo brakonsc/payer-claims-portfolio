@@ -221,12 +221,45 @@ number matched an external benchmark. Chasing a number past what the data
 can honestly support is itself a mistake worth avoiding — and recognizing
 that boundary is as much a skill as finding a bug.
 
+### Precompute-then-join beats per-row correlated subqueries at scale
+For the risk score, each diagnosis-code lookup (metastatic cancer, chemo
+treatment, metabolic syndrome, chronic pain) was built as its own small
+CTE — filter the indexed diagnosis tables down to matching rows FIRST, get
+the small distinct list of beneficiary IDs that have that condition, THEN
+`LEFT JOIN` that small list into the final scoring query. The alternative
+— a correlated `EXISTS` subquery re-checked for every one of 116,352
+beneficiaries against the full 12M+ row diagnosis tables — would force a
+nested-loop-style re-scan per beneficiary instead of one indexed filter
+pass. Same principle as choosing `COPY` over row-by-row `INSERT`: do the
+expensive work once, in bulk, not repeatedly per row.
+
+### Verify before matching — don't trust a code/ID looks "real enough"
+Before building the insulin-matching logic, checked whether the data's
+`ndc_code` values were actual-format NDCs (they were — real labeler
+prefixes, not synthetic placeholders) BEFORE searching for and verifying
+real product NDC codes via the web, THEN confirming those specific codes
+actually existed in the data before writing any matching SQL. Each step
+could have failed and changed the plan (fake-looking codes -> don't
+bother matching; unverifiable NDCs -> don't guess; zero matches in data ->
+don't build on nothing). Never assume an identifier is matchable just
+because it looks plausible.
+
+### Prefix matching on identifiers with variable suffixes
+NDC codes vary in their last segment by package size (vial vs. pen vs.
+different fill quantities) while the labeler+product prefix stays
+constant for "the same drug." Matched on `LIKE 'prefix%'` against the
+first 9 digits rather than requiring an exact 11-digit match — catches
+all package variants of a verified product without needing to enumerate
+every possible suffix.
+
 ---
 
 ## HEDIS / Measure Notes
 See `notes/04_hedis_measures.md` for individual measure definitions
-(denominator/numerator logic, exclusions, results). This file stays
-focused on general technique; that file tracks measure-specific decisions.
+(denominator/numerator logic, exclusions, results), and
+`notes/05_risk_stratification.md` for the risk score's full spec, clinical
+weighting rationale, and validation. This file stays focused on general,
+transferable technique.
 
 
 The Carrier Claims download links on the CMS Sample page point to
