@@ -2,82 +2,96 @@
 -- See notes/05_risk_stratification.md for the full spec, clinical
 -- rationale, and documented limitations behind every weight below.
 --
--- Structure: precompute each diagnosis/prescription-based signal as its
--- own small "which beneficiaries have this" set FIRST (using the indexes
--- already on diagnosis_code/ndc_code), then LEFT JOIN those small sets
--- into one final scoring pass. This is much faster than checking each
--- condition with a per-row correlated subquery against the full claims
--- tables directly.
+-- v3 UPDATE: further clinical review of the cancer metastatic tier tested
+-- five threshold options (see notes/05_risk_stratification.md for the full
+-- comparison table). Settled on requiring 3+ DISTINCT claims (any
+-- diagnosis position) — best balance of near-zero non-cancer false
+-- positives (0.44%) and a clinically plausible metastatic rate among
+-- cancer patients (20.31%, matching SEER's ~20-25% benchmark), without the
+-- primary-diagnosis-position restriction, which risked excluding real
+-- metastatic patients coded as a secondary diagnosis. Applied consistently
+-- to all four diagnosis-code-based signals (metastatic cancer, chemo
+-- treatment, metabolic syndrome, chronic pain/fibromyalgia).
 
 CREATE OR REPLACE VIEW risk_score_detail AS
-WITH metastatic_ids AS (
-    -- Cancer Tier 1 signal: secondary/metastatic malignant neoplasm codes
-    -- (ICD-9 196.xx-198.xx), searched across all three claim types.
-    SELECT DISTINCT ic.desynpuf_id FROM claim_diagnosis cd
+WITH all_metastatic_claims AS (
+    SELECT ic.desynpuf_id, cd.clm_id FROM claim_diagnosis cd
         JOIN inpatient_claims ic ON ic.clm_id = cd.clm_id
         WHERE cd.diagnosis_code LIKE '196%' OR cd.diagnosis_code LIKE '197%' OR cd.diagnosis_code LIKE '198%'
     UNION
-    SELECT DISTINCT oc.desynpuf_id FROM outpatient_diagnosis od
+    SELECT oc.desynpuf_id, od.clm_id FROM outpatient_diagnosis od
         JOIN outpatient_claims oc ON oc.clm_id = od.clm_id
         WHERE od.diagnosis_code LIKE '196%' OR od.diagnosis_code LIKE '197%' OR od.diagnosis_code LIKE '198%'
     UNION
-    SELECT DISTINCT cc.desynpuf_id FROM carrier_claim_diagnosis ccd
+    SELECT cc.desynpuf_id, ccd.clm_id FROM carrier_claim_diagnosis ccd
         JOIN carrier_claims cc ON cc.clm_id = ccd.clm_id
         WHERE ccd.diagnosis_code LIKE '196%' OR ccd.diagnosis_code LIKE '197%' OR ccd.diagnosis_code LIKE '198%'
 ),
-chemo_ids AS (
-    -- Cancer Tier 2 signal: encounter-for-chemotherapy diagnosis codes
-    -- (ICD-9 V58.11 / V58.12). Limited to diagnosis codes only (not HCPCS
-    -- chemo administration codes) — documented simplification, see notes.
-    SELECT DISTINCT ic.desynpuf_id FROM claim_diagnosis cd
-        JOIN inpatient_claims ic ON ic.clm_id = cd.clm_id
-        WHERE cd.diagnosis_code IN ('V5811', 'V5812')
-    UNION
-    SELECT DISTINCT oc.desynpuf_id FROM outpatient_diagnosis od
-        JOIN outpatient_claims oc ON oc.clm_id = od.clm_id
-        WHERE od.diagnosis_code IN ('V5811', 'V5812')
-    UNION
-    SELECT DISTINCT cc.desynpuf_id FROM carrier_claim_diagnosis ccd
-        JOIN carrier_claims cc ON cc.clm_id = ccd.clm_id
-        WHERE ccd.diagnosis_code IN ('V5811', 'V5812')
+metastatic_ids AS (
+    SELECT desynpuf_id FROM all_metastatic_claims
+    GROUP BY desynpuf_id HAVING COUNT(DISTINCT clm_id) >= 3
 ),
-metabolic_syndrome_ids AS (
-    -- ICD-9 277.7 (Dysmetabolic Syndrome X)
-    SELECT DISTINCT ic.desynpuf_id FROM claim_diagnosis cd
+all_chemo_claims AS (
+    SELECT ic.desynpuf_id, cd.clm_id FROM claim_diagnosis cd
+        JOIN inpatient_claims ic ON ic.clm_id = cd.clm_id WHERE cd.diagnosis_code IN ('V5811', 'V5812')
+    UNION
+    SELECT oc.desynpuf_id, od.clm_id FROM outpatient_diagnosis od
+        JOIN outpatient_claims oc ON oc.clm_id = od.clm_id WHERE od.diagnosis_code IN ('V5811', 'V5812')
+    UNION
+    SELECT cc.desynpuf_id, ccd.clm_id FROM carrier_claim_diagnosis ccd
+        JOIN carrier_claims cc ON cc.clm_id = ccd.clm_id WHERE ccd.diagnosis_code IN ('V5811', 'V5812')
+),
+chemo_ids AS (
+    SELECT desynpuf_id FROM all_chemo_claims
+    GROUP BY desynpuf_id HAVING COUNT(DISTINCT clm_id) >= 3
+),
+all_metabolic_claims AS (
+    SELECT ic.desynpuf_id, cd.clm_id FROM claim_diagnosis cd
         JOIN inpatient_claims ic ON ic.clm_id = cd.clm_id WHERE cd.diagnosis_code = '2777'
     UNION
-    SELECT DISTINCT oc.desynpuf_id FROM outpatient_diagnosis od
+    SELECT oc.desynpuf_id, od.clm_id FROM outpatient_diagnosis od
         JOIN outpatient_claims oc ON oc.clm_id = od.clm_id WHERE od.diagnosis_code = '2777'
     UNION
-    SELECT DISTINCT cc.desynpuf_id FROM carrier_claim_diagnosis ccd
+    SELECT cc.desynpuf_id, ccd.clm_id FROM carrier_claim_diagnosis ccd
         JOIN carrier_claims cc ON cc.clm_id = ccd.clm_id WHERE ccd.diagnosis_code = '2777'
 ),
-chronic_pain_ids AS (
-    -- ICD-9 338.0-338.4 (chronic pain) and 729.1 (fibromyalgia/myalgia, pre-ICD-10 code)
-    SELECT DISTINCT ic.desynpuf_id FROM claim_diagnosis cd
+metabolic_syndrome_ids AS (
+    SELECT desynpuf_id FROM all_metabolic_claims
+    GROUP BY desynpuf_id HAVING COUNT(DISTINCT clm_id) >= 3
+),
+all_chronic_pain_claims AS (
+    SELECT ic.desynpuf_id, cd.clm_id FROM claim_diagnosis cd
         JOIN inpatient_claims ic ON ic.clm_id = cd.clm_id
         WHERE cd.diagnosis_code LIKE '3380%' OR cd.diagnosis_code LIKE '3381%' OR cd.diagnosis_code LIKE '3382%'
            OR cd.diagnosis_code LIKE '3383%' OR cd.diagnosis_code LIKE '3384%' OR cd.diagnosis_code = '7291'
     UNION
-    SELECT DISTINCT oc.desynpuf_id FROM outpatient_diagnosis od
+    SELECT oc.desynpuf_id, od.clm_id FROM outpatient_diagnosis od
         JOIN outpatient_claims oc ON oc.clm_id = od.clm_id
         WHERE od.diagnosis_code LIKE '3380%' OR od.diagnosis_code LIKE '3381%' OR od.diagnosis_code LIKE '3382%'
            OR od.diagnosis_code LIKE '3383%' OR od.diagnosis_code LIKE '3384%' OR od.diagnosis_code = '7291'
     UNION
-    SELECT DISTINCT cc.desynpuf_id FROM carrier_claim_diagnosis ccd
+    SELECT cc.desynpuf_id, ccd.clm_id FROM carrier_claim_diagnosis ccd
         JOIN carrier_claims cc ON cc.clm_id = ccd.clm_id
         WHERE ccd.diagnosis_code LIKE '3380%' OR ccd.diagnosis_code LIKE '3381%' OR ccd.diagnosis_code LIKE '3382%'
            OR ccd.diagnosis_code LIKE '3383%' OR ccd.diagnosis_code LIKE '3384%' OR ccd.diagnosis_code = '7291'
 ),
+chronic_pain_ids AS (
+    SELECT desynpuf_id FROM all_chronic_pain_claims
+    GROUP BY desynpuf_id HAVING COUNT(DISTINCT clm_id) >= 3
+),
 insulin_ids AS (
-    -- Verified insulin products only (Humalog, Lantus, NovoLog) — matched
-    -- on labeler+product NDC prefix, ignoring package-size suffix.
-    -- Documented as a REPRESENTATIVE, not exhaustive, insulin list — see
-    -- notes/05_risk_stratification.md for why (Humulin, Levemir, and other
-    -- manufacturers/repackagers are not included; would undercount, not
-    -- overcount, insulin use).
+    -- Verified insulin products: Humalog, Lantus, NovoLog, Levemir, and
+    -- Humulin R U-500. Single-occurrence match (no distinct-claims
+    -- threshold) — a PDE record is an actual dispensing event, not a
+    -- diagnosis mention, so it doesn't carry the same incidental-coding
+    -- risk. KNOWN, INVESTIGATED LIMITATION: still only ~1.5% of diabetics
+    -- match (vs. clinically expected 20-30%) — root-caused to the sheer
+    -- scale of the NDC universe (261,366 distinct codes among diabetics
+    -- alone), not a fixable matching-list gap. See
+    -- notes/05_risk_stratification.md for the full investigation.
     SELECT DISTINCT desynpuf_id FROM prescription_drug_events
     WHERE ndc_code LIKE '00002751%' OR ndc_code LIKE '00088222%' OR ndc_code LIKE '00169633%'
+       OR ndc_code LIKE '00169368%' OR ndc_code LIKE '00028501%'
 )
 SELECT
     b.desynpuf_id,
@@ -117,7 +131,6 @@ SELECT
     CASE WHEN ms.desynpuf_id IS NOT NULL THEN 1.0 ELSE 0 END AS metabolic_syndrome_addon,
     CASE WHEN cp.desynpuf_id IS NOT NULL THEN 0.5 ELSE 0 END AS chronic_pain_addon,
 
-    -- Total: sum of every component above
     (CASE
         WHEN b.has_cancer AND m.desynpuf_id IS NOT NULL THEN 3.0
         WHEN b.has_cancer AND ch.desynpuf_id IS NOT NULL THEN 2.0
@@ -157,4 +170,4 @@ LEFT JOIN metabolic_syndrome_ids ms ON ms.desynpuf_id = b.desynpuf_id
 LEFT JOIN chronic_pain_ids cp ON cp.desynpuf_id = b.desynpuf_id;
 
 COMMENT ON VIEW risk_score_detail IS
-    'Simplified HCC-style risk score per beneficiary, clinician-designed. See notes/05_risk_stratification.md for the full spec, weight rationale, and documented limitations (educational proxy, not a certified HCC model).';
+    'Simplified HCC-style risk score per beneficiary, clinician-designed. v3: diagnosis-based signals require 3+ distinct claims (tuned via 5-way comparison against SEER metastatic-rate benchmarks). See notes/05_risk_stratification.md for full spec, weight rationale, and investigation history.';

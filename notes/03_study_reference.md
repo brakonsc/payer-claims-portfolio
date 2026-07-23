@@ -252,6 +252,40 @@ first 9 digits rather than requiring an exact 11-digit match — catches
 all package variants of a verified product without needing to enumerate
 every possible suffix.
 
+### Calibrating a threshold against an external benchmark, not by feel
+When the cancer metastatic tier still looked too high after the first fix,
+the move was NOT to nudge the threshold once and hope — it was to
+systematically test several concrete options (any-position vs. primary-
+position; 1, 2, and 3+ distinct claims) and lay them out side by side
+against a real external benchmark (SEER's published metastatic-at-diagnosis
+rate) before picking one. This turned a subjective "does this look right"
+judgment call into a comparison table with a defensible reason for the
+final choice — and the choice wasn't simply "lowest false-positive rate
+wins": a stricter option (primary-position) was rejected despite scoring
+better on paper, because it risked excluding real cases for a clinically
+understood reason (metastatic disease often gets coded as a secondary,
+not primary, diagnosis). Numbers alone don't make the decision — the
+reasoning behind picking among close options is the actual skill.
+
+### Re-validate after any weight/logic change — don't assume it still holds
+After recalibrating the cancer and diabetes logic, the readmission
+dose-response check (built to validate the ORIGINAL score) was re-run
+before trusting the new version — changing underlying weights could have
+broken a relationship that was true before the change. It held, and even
+improved. The lesson: a validation check is only proof for the exact
+version of the logic it was run against; any change to that logic
+re-opens the question.
+
+### Know when a limitation is a scale problem, not a completeness problem
+When the insulin match rate stayed low even after adding verified
+products, the next step was quantifying the actual size of the problem
+(261,366 distinct NDC codes among diabetics alone) rather than continuing
+to add individual drugs one at a time. That number reframed the issue:
+this wasn't "we're missing a few more products," it was "manual
+verification can never scale to this," which pointed to the correct kind
+of fix (a real NDC-to-therapeutic-class crosswalk) instead of more
+iterations of the same approach.
+
 ---
 
 ## HEDIS / Measure Notes

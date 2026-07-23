@@ -179,3 +179,98 @@ pieces.
 
 **Phase 2b complete.** Risk stratification score built, validated, and
 documented — ready to move to write-up/business framing.
+
+## v2 Fix: Clinical review caught two implausible results
+
+### Cancer tier — investigated and fixed
+Clinical review flagged the cancer severity tier breakdown as implausible:
+59% of coded cancer patients showed as "metastatic" (Tier 1), which should
+be the SMALLEST group in any real population, not the majority.
+
+**Investigation:** checked what fraction of beneficiaries WITHOUT the
+`has_cancer` flag still had a "metastatic" (196-198.xx) code somewhere in
+their 3-year claims history. Found 11.67% did — clinically impossible
+(can't have metastatic cancer without cancer), confirming a single
+occurrence of this code was too weak a signal — likely picking up rule-out
+workups, incidental mentions, or claims noise.
+
+**Fix:** applied the standard claims-based-phenotyping technique of
+requiring 2+ DISTINCT claims/dates before counting a diagnosis code,
+rather than any single occurrence. Result: non-cancer false-positive rate
+dropped from 11.67% -> 2.10% (5.5x reduction); true cancer-population rate
+dropped from 59.08% -> 34.12% (now clinically plausible — real epidemiology
+puts roughly a quarter to a third of cancers at metastatic/distant stage).
+
+**Applied consistently:** the same 2+ claims requirement was then applied
+to ALL FOUR diagnosis-code-based signals (metastatic cancer, chemo
+treatment, metabolic syndrome, chronic pain/fibromyalgia) as one uniform
+design principle, not a one-off fix for cancer alone.
+
+### Diabetes/insulin — expanded with additional verified products
+Original insulin match (487 of ~44,060 diabetics, ~1.1%) was far below any
+clinically plausible rate. Not a logic bug — the documented limitation of
+using only 3 verified products. Searched for and verified two more real
+insulin products via web search (Humulin R U-500, Levemir), confirmed
+their actual NDC codes appeared in the data before adding them (same
+verify-before-matching discipline as the original build). Insulin list is
+still REPRESENTATIVE, not exhaustive — regular/NPH Humulin and other
+manufacturers' products were searched but not found present in this
+dataset's specific NDC codes.
+
+**Kept as single-occurrence match (no 2+ requirement)** — a Prescription
+Drug Event record is an actual pharmacy dispensing event, not a diagnosis
+mention on a claim, so it doesn't carry the same "incidental/rule-out"
+false-positive risk that motivated the fix for diagnosis codes.
+
+## v3 Fix: Further cancer tier calibration (5-way comparison)
+
+Clinical review of v2's 34.12% metastatic rate flagged it as still likely
+too high (though not as implausible as v1's 59%). Tested five threshold
+approaches, benchmarking against SEER's real-world estimate that roughly
+20-25% of cancers are metastatic/distant-stage:
+
+| Approach | Non-cancer false-positive rate | Cancer-population metastatic rate |
+|---|---|---|
+| Any position, 1+ occurrence (v1, original) | 11.67% | 59.08% |
+| Any position, 2+ distinct claims (v2) | 2.10% | 34.12% |
+| Primary position, 1+ occurrence | 3.04% | 28.51% |
+| **Any position, 3+ distinct claims (v3, FINAL)** | **0.44%** | **20.31%** |
+| Primary position, 2+ distinct claims | 0.34% | 10.63% |
+
+**Decision: any position, 3+ distinct claims.** Best balance of near-zero
+non-cancer noise (0.44%) and a metastatic rate landing squarely in SEER's
+20-25% benchmark range. Rejected the primary-position options despite
+their even lower false-positive rates — clinically, metastatic disease is
+frequently coded as a SECONDARY diagnosis (e.g. a patient admitted
+primarily for an unrelated acute issue, with "history of metastatic
+cancer" listed second or third), so restricting to primary position risks
+excluding real metastatic patients rather than just excluding noise.
+Persistence across 3+ separate encounters was judged a stronger and more
+clinically defensible signal than diagnosis position on any single claim.
+
+**Applied consistently:** the 3+ distinct claims threshold now applies to
+all four diagnosis-code-based signals (metastatic cancer, chemo treatment,
+metabolic syndrome, chronic pain/fibromyalgia) — one uniform rule, tuned
+once via the cancer investigation and applied everywhere rather than
+separately calibrated per condition.
+
+## v3 final validation
+Re-ran the readmission dose-response check after the v3 recalibration —
+essential, since changing the underlying weights could have broken what
+v1/v2 validated. Held up, and cleanly:
+
+| Risk score decile | Readmission rate |
+|---|---|
+| 1 (lowest) | 3.34% |
+| 5 (mid) | 7.94% |
+| 8 | 14.56% |
+| 11 (highest) | 25.00% |
+
+Monotonically increasing across all 11 buckets with zero reversals — if
+anything, a cleaner gradient than the v1 validation. Confirms the
+recalibration (cancer tier threshold, uniform 3+ claims rule) improved
+clinical plausibility on the individual condition breakdowns WITHOUT
+weakening the score's actual predictive relationship to the independent
+readmission outcome. This is the final, locked version of the risk score.
+
+**Phase 2b complete and validated.**
