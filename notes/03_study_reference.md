@@ -286,6 +286,24 @@ verification can never scale to this," which pointed to the correct kind
 of fix (a real NDC-to-therapeutic-class crosswalk) instead of more
 iterations of the same approach.
 
+### Mermaid diagrams render natively on GitHub Markdown
+A ` ```mermaid ` code block containing `erDiagram` (or `flowchart`, etc.)
+renders as an actual diagram directly on GitHub — no image file, no extra
+tooling, no separate rendering step. Used this for the schema ERD. Good
+default choice for any diagram in a repo's docs, since it stays plain text
+(diffable, editable) but displays visually where it's read.
+
+### Never invent a number for a business-impact section — search and cite it
+When asked to add financial framing to the write-up, the readmission cost
+figure and the national Medicare readmission cost figure were both
+verified via web search against published sources (a PMC-indexed Medicare
+heart-failure cost study; CMS-focused readmission cost analyses) rather
+than estimated from general knowledge. Same discipline as the earlier NDC
+verification — a plausible-sounding dollar figure presented as fact is a
+fabrication risk, even in a portfolio/illustrative context. Every
+"illustrative" number in this project is illustrative in its *use*
+(applying it to this specific dataset), never in its *sourcing*.
+
 ---
 
 ## HEDIS / Measure Notes
