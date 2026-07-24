@@ -12,6 +12,9 @@ real data issues found and fixed along the way (right-censoring bugs,
 a cancer-severity miscalibration caught by clinical review, and a
 quantified NDC-matching limitation).
 
+**🗺️ Schema diagram: [`docs/erd.md`](docs/erd.md)** — entity relationship
+diagram of all 13 tables (renders inline on GitHub).
+
 ## What's in this repo
 
 - **Full ETL pipeline**: 5 CMS DE-SynPUF claims file types (Beneficiary

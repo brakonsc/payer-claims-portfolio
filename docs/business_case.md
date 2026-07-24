@@ -70,7 +70,8 @@ incremental per-line loop).
 Full technical detail, including every data-quality issue found and every
 design decision's rationale, lives in this repository's `notes/` folder —
 written as a running technical journal throughout the build, not
-reconstructed after the fact.
+reconstructed after the fact. See [`docs/erd.md`](erd.md) for the full
+entity relationship diagram.
 
 ---
 
@@ -100,6 +101,25 @@ condition burden. Readmission rate rose in a clean, near-monotonic
 progression from **3.4% at zero chronic conditions to 23.4% at eleven** —
 exactly the dose-response pattern real clinical literature shows, and
 strong evidence the underlying pipeline is sound.
+
+![Readmission validation charts](figures/readmission_validation.png)
+
+**Illustrative financial framing:** published Medicare cost studies place
+average per-hospitalization spend for a readmission-prone population in
+the **$15,000-$16,000 range** (e.g. a Medicare heart-failure cohort study
+published in PMC), and CMS-focused analyses put the *national* annual cost
+of Medicare 30-day readmissions at roughly **$26 billion**. Applying the
+lower end of that per-event range to this dataset's 6,420 captured
+readmissions gives an illustrative **~$96 million** in associated
+readmission spend within this 5% sample cohort.
+
+**This figure is explicitly illustrative, not a real cost estimate** —
+SynPUF is a synthetic 5% sample with no inferential research validity per
+CMS's own documentation, and no cost-scaling assumptions here should be
+read as representing true Medicare-wide spending. The point is
+demonstrating the kind of quantification a payer's actuarial team would
+pair with this measure, using externally-sourced, cited cost benchmarks
+rather than an invented number.
 
 ---
 
@@ -190,6 +210,20 @@ readmission rate rose cleanly and monotonically with risk score — from
 version — confirming the recalibration improved individual condition
 plausibility without weakening the score's actual predictive relationship
 to a real outcome.
+
+![Risk score validation charts](figures/risk_score_validation.png)
+
+**Illustrative payment-differential framing:** in this population, the
+lowest risk decile averages a raw score of **0.74**, while the highest
+robust decile (n=468) averages **18.54** — roughly a **25x** difference in
+raw risk weight between a plan's lowest- and highest-risk members. Real
+CMS HCC/RAF scoring converts a risk score into an actual per-member-per-month
+capitated payment multiplier through a far more detailed, annually
+recalibrated formula than reproduced here — but the underlying mechanism
+this project demonstrates is the same one that drives it: a member's coded
+condition burden translates directly into what a plan is paid to cover
+their care. This 25x spread is offered as an illustration of that
+mechanism's scale, not a claim about actual CMS payment multipliers.
 
 **Documented limitation, quantified rather than hand-waved:** the insulin
 match rate remained low (~1.5% of diabetics) even after adding verified
